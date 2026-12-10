@@ -140,11 +140,11 @@ main {
 }
 
 .section {
-  padding: var(--space-9) 0;
+  padding-block: var(--space-9);
 }
 
 .section-tight {
-  padding: var(--space-7) 0;
+  padding-block: var(--space-7);
 }
 
 .section-alt {
@@ -631,7 +631,7 @@ main {
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  padding: var(--space-6) 0;
+  padding-block: var(--space-6);
 }
 
 .stat {
@@ -2009,7 +2009,7 @@ a.sponsor-card:hover {
    13. Seitenkopf (Unterseiten)
 --------------------------------------------------------------- */
 .pagehead {
-  padding: var(--space-7) 0 var(--space-6);
+  padding-block: var(--space-7) var(--space-6);
   border-bottom: 1px solid var(--color-paper-line);
 }
 
