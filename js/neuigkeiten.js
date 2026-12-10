@@ -156,7 +156,7 @@
     var photoslot = CATEGORY_PHOTOSLOT[cat];
     var href = detailUrl(item);
     var imageHtml = item.image
-      ? '<img src="' + escapeHtml(item.image) + '" alt="" loading="lazy">'
+      ? '<img src="' + escapeHtml(item.image) + '" alt="">'
       : '<div class="photoslot ' + photoslot + '"><span class="tag">Foto folgt</span></div>';
     return (
       '<article class="news-card">' +
@@ -233,12 +233,12 @@
     }
   }
 
-  // Kachel-Layout mit natürlicher Bildhöhe: Die Beiträge werden reihum auf
-  // eigene Spalten verteilt (1. Beitrag links, 2. Mitte, 3. rechts, 4.
-  // wieder links …). Dadurch beginnt die erste Reihe immer bündig auf
-  // gleicher Höhe, darunter schließt jeder Beitrag mit gleichem Abstand
-  // direkt an seinen Vorgänger in der Spalte an. Bei Breitenänderung wird
-  // die Spaltenzahl neu berechnet.
+  // Kachel-Layout mit natürlicher Bildhöhe: Die erste Reihe wird von
+  // links nach rechts gefüllt (neuester Beitrag links). Ab der zweiten
+  // Reihe kommt jeder nächste Beitrag in die Spalte, die gerade am
+  // weitesten oben endet – je aktueller ein Beitrag, desto weiter oben
+  // steht er also. Sobald ein Bild geladen ist (echte Höhe bekannt), und
+  // bei Breitenänderung wird neu verteilt.
   var MASONRY_QUERY = window.matchMedia("(max-width: 860px)");
 
   function columnCount() {
@@ -246,19 +246,67 @@
   }
 
   function renderMasonry(container, items) {
+    var holder = document.createElement("div");
+    holder.innerHTML = items.map(cardHtml).join("");
+    var cards = Array.prototype.slice.call(holder.children);
+
     function layout() {
       var n = columnCount();
       var cols = [];
-      for (var c = 0; c < n; c++) cols.push("");
-      items.forEach(function (item, i) { cols[i % n] += cardHtml(item); });
-      container.innerHTML = cols.map(function (html) {
-        return '<div class="news-col">' + html + "</div>";
-      }).join("");
+      container.innerHTML = "";
+      for (var c = 0; c < n; c++) {
+        var col = document.createElement("div");
+        col.className = "news-col";
+        container.appendChild(col);
+        cols.push(col);
+      }
+      cards.forEach(function (card, i) {
+        var target = cols[0];
+        if (i < n) {
+          target = cols[i];
+        } else {
+          for (var k = 1; k < n; k++) {
+            if (cols[k].offsetHeight < target.offsetHeight - 1) target = cols[k];
+          }
+        }
+        target.appendChild(card);
+      });
     }
+
+    var pending = false;
+    function relayout() {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(function () { pending = false; layout(); });
+    }
+
     layout();
-    var onChange = function () { layout(); };
-    if (MASONRY_QUERY.addEventListener) MASONRY_QUERY.addEventListener("change", onChange);
-    else if (MASONRY_QUERY.addListener) MASONRY_QUERY.addListener(onChange);
+    // Kartenhöhen ändern sich, wenn Bilder oder die Schrift nachladen:
+    // dann neu verteilen.
+    if ("ResizeObserver" in window) {
+      var lastHeights = new Map();
+      var ro = new ResizeObserver(function (entries) {
+        var changed = entries.some(function (e) {
+          var h = Math.round(e.contentRect.height);
+          var before = lastHeights.get(e.target);
+          lastHeights.set(e.target, h);
+          return before !== undefined && before !== h;
+        });
+        if (changed) relayout();
+      });
+      cards.forEach(function (card) { ro.observe(card); });
+    } else {
+      cards.forEach(function (card) {
+        var img = card.querySelector(".thumb img");
+        if (img && !img.complete) {
+          img.addEventListener("load", relayout);
+          img.addEventListener("error", relayout);
+        }
+      });
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
+    }
+    if (MASONRY_QUERY.addEventListener) MASONRY_QUERY.addEventListener("change", relayout);
+    else if (MASONRY_QUERY.addListener) MASONRY_QUERY.addListener(relayout);
   }
 
   function emptyStateHtml(text) {
