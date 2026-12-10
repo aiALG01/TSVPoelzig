@@ -34,8 +34,19 @@ collections:
                   - { label: "Termin", value: "termin" }
               - { label: "Titel", name: "title", widget: "string" }
               - { label: "Datum", name: "date", widget: "datetime", format: "YYYY-MM-DD", time_format: false, hint: "Bestimmt die Reihenfolge auf der Neuigkeiten-Seite. Findet die Veranstaltung an einem anderen Tag statt, zusätzlich unten „Termin – Datum“ ausfüllen." }
-              - { label: "Kurztext", name: "excerpt", widget: "text", required: false, hint: "Lange Texte werden auf der Seite automatisch gekürzt, mit einem „Weiterlesen“-Link." }
+              - { label: "Text", name: "excerpt", widget: "vereinstext", required: false, hint: "Text markieren und mit F (fett), K (kursiv) oder U (unterstrichen) formatieren. Enter = neuer Absatz, zweimal Enter = zusätzliche Leerzeile, Umschalt+Enter = Zeilenumbruch ohne Abstand. Auf der Übersicht erscheint eine gekürzte Vorschau mit „Weiterlesen“-Link." }
               - { label: "Bild", name: "image", widget: "image", required: false, hint: "Optional, sonst erscheint ein Platzhalter." }
+              - label: "Bildposition"
+                name: "image_position"
+                widget: "select"
+                default: "oben"
+                required: false
+                hint: "Wo das Bild auf der Beitragsseite steht. „Über dem Text“ ist Standard – der Text beginnt dann unter dem Bild. Auf dem Handy steht das Bild bei „links“/„rechts“ immer über dem Text."
+                options:
+                  - { label: "Über dem Text", value: "oben" }
+                  - { label: "Links, Text daneben", value: "links" }
+                  - { label: "Rechts, Text daneben", value: "rechts" }
+                  - { label: "Unter dem Text", value: "unten" }
               - { label: "Termin – Datum", name: "termin_datum", widget: "datetime", format: "YYYY-MM-DD", time_format: false, required: false, hint: "Nur bei Veranstaltungen ausfüllen, und nur wenn diese an einem anderen Tag als beim Datum oben stattfinden (z. B. bei einem Spielbericht, der erst nachträglich veröffentlicht wird). Erscheint dann auf der Termine-Seite statt des Datums oben." }
               - { label: "Termin – Uhrzeit", name: "zeit", widget: "string", required: false, hint: "Nur bei Veranstaltungen ausfüllen, z. B. 15:00 Uhr. Zusammen mit dem Ort ausgefüllt, erscheint der Beitrag automatisch auch auf der Termine-Seite." }
               - { label: "Termin – Ort", name: "ort", widget: "string", required: false, hint: "Nur bei Veranstaltungen ausfüllen, z. B. Sportplatz Pölzig." }

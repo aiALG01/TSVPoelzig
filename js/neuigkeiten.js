@@ -16,6 +16,10 @@
 
   var EXCERPT_LIMIT = 180;
 
+  // Bildposition auf der Detailseite, wählbar im Admin-Bereich.
+  // "oben" ist Standard: der Text beginnt dann unter dem Bild.
+  var IMAGE_POSITIONS = ["oben", "links", "rechts", "unten"];
+
   function formatDate(iso) {
     if (!iso) return "";
     var d = new Date(iso);
@@ -54,11 +58,56 @@
     return "neuigkeit.html?s=" + encodeURIComponent(itemSlug(item));
   }
 
-  // Erhält Absätze/Zeilenumbrüche aus dem Kurztext-Feld (so, wie im
-  // CMS eingegeben), statt sie wie in einem einzelnen <p> zu einer Zeile
+  // Der Beitragstext kommt entweder als reiner Text (ältere Beiträge,
+  // Absätze per Leerzeile) oder als einfaches HTML aus dem Text-Editor im
+  // Admin-Bereich (fett, kursiv, unterstrichen, Absätze, Zeilenumbrüche).
+  // HTML wird hier streng gefiltert: nur diese Tags, keine Attribute.
+  var ALLOWED_TAGS = { P: "p", BR: "br", STRONG: "strong", B: "strong", EM: "em", I: "em", U: "u", DIV: "p" };
+
+  function looksLikeHtml(text) {
+    return /<\/?(p|br|strong|b|em|i|u|div)\b[^>]*>/i.test(text || "");
+  }
+
+  function sanitizeNode(node) {
+    var out = "";
+    node.childNodes.forEach(function (child) {
+      if (child.nodeType === 3) {
+        out += escapeHtml(child.nodeValue);
+      } else if (child.nodeType === 1) {
+        var tag = ALLOWED_TAGS[child.tagName];
+        var inner = sanitizeNode(child);
+        if (!tag) out += inner;
+        else if (tag === "br") out += "<br>";
+        else out += "<" + tag + ">" + inner + "</" + tag + ">";
+      }
+    });
+    return out;
+  }
+
+  function sanitizeHtml(html) {
+    var doc = new DOMParser().parseFromString("<body>" + html + "</body>", "text/html");
+    return sanitizeNode(doc.body)
+      .replace(/<p>(\s|<br>)*<\/p>/g, "<p><br></p>")
+      .replace(/(<p><br><\/p>)+$/g, "");
+  }
+
+  // Reiner Text (für Kurzvorschau auf Karten): Formatierungen entfallen,
+  // Absätze werden zu Leerzeichen.
+  function plainText(text) {
+    if (!text) return "";
+    if (!looksLikeHtml(text)) return text;
+    var doc = new DOMParser().parseFromString(
+      "<body>" + text.replace(/<br\s*\/?>|<\/(p|div)>/gi, " ") + "</body>", "text/html"
+    );
+    return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  // Erhält Absätze/Zeilenumbrüche aus dem Textfeld (so, wie im CMS
+  // eingegeben), statt sie wie in einem einzelnen <p> zu einer Zeile
   // zusammenzufalten.
   function formatBodyHtml(text) {
     if (!text) return "";
+    if (looksLikeHtml(text)) return sanitizeHtml(text);
     return text
       .split(/\n\s*\n/)
       .map(function (para) { return para.trim(); })
@@ -70,6 +119,7 @@
   }
 
   function excerptHtml(excerpt, item) {
+    excerpt = plainText(excerpt);
     if (!excerpt) return "";
     if (excerpt.length <= EXCERPT_LIMIT) {
       return "<p>" + escapeHtml(excerpt) + "</p>";
@@ -106,7 +156,8 @@
     var photoslot = CATEGORY_PHOTOSLOT[cat];
     var href = detailUrl(item);
     var imageHtml = item.image
-      ? '<img src="' + escapeHtml(item.image) + '" alt="" loading="lazy">'
+      ? '<span class="thumb-bg" style="background-image:url(&quot;' + escapeHtml(encodeURI(item.image)) + '&quot;)"></span>' +
+        '<img src="' + escapeHtml(item.image) + '" alt="" loading="lazy">'
       : '<div class="photoslot ' + photoslot + '"><span class="tag">Foto folgt</span></div>';
     return (
       '<article class="news-card">' +
@@ -210,9 +261,11 @@
     document.title = (item.title || "Neuigkeit") + " – TSV 1861 Pölzig";
 
     var cat = item.category in CATEGORY_LABEL ? item.category : "verein";
+    var pos = IMAGE_POSITIONS.indexOf(item.image_position) >= 0 ? item.image_position : "oben";
     var imageHtml = item.image
-      ? '<img class="news-detail-image" src="' + escapeHtml(item.image) + '" alt="" loading="lazy">'
+      ? '<img class="news-detail-image pos-' + pos + '" src="' + escapeHtml(item.image) + '" alt="" loading="lazy">'
       : "";
+    var bodyHtml = '<div class="news-detail-body">' + formatBodyHtml(item.excerpt) + "</div>";
 
     container.innerHTML =
       '<a class="btn btn-ghost news-detail-back" href="neuigkeiten.html">← Zurück zu Neuigkeiten</a>' +
@@ -220,8 +273,7 @@
       "<h1>" + escapeHtml(item.title || "Ohne Titel") + "</h1>" +
       '<div class="news-detail-meta"><span class="news-date">' + formatDate(item.termin_datum || item.date) + "</span></div>" +
       terminMetaPillsHtml(item) +
-      imageHtml +
-      '<div class="news-detail-body">' + formatBodyHtml(item.excerpt) + "</div>";
+      (pos === "unten" ? bodyHtml + imageHtml : imageHtml + bodyHtml);
   }
 
   document.addEventListener("DOMContentLoaded", function () {

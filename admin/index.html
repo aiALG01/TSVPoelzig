@@ -8,7 +8,163 @@
   <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
 </head>
 <body>
+  <script>
+    // TESTPHASE: Auf Netlify-Vorschauen (deploy-preview-…/Branch-Deploys,
+    // erkennbar am „--“ im Hostnamen) speichert der Admin-Bereich in den
+    // Test-Branch statt in main, damit Testbeiträge nicht live gehen.
+    // Auf der echten Website bleibt es immer main.
+    window.CMS_MANUAL_INIT = true;
+    window.TSV_CMS_BRANCH = /--/.test(location.hostname) ? "claude/keen-carson-p6hysv" : "main";
+  </script>
   <script src="https://unpkg.com/decap-cms@^3/dist/decap-cms.js"></script>
+  <script>
+    // Eigener Text-Editor für Beiträge: Absätze, Zeilenumbrüche, fett,
+    // kursiv, unterstrichen. Gespeichert wird einfaches HTML mit nur diesen
+    // Tags (ohne Attribute); die Website filtert beim Anzeigen nochmals
+    // (js/neuigkeiten.js). Ältere Beiträge mit reinem Text werden beim
+    // Öffnen automatisch übernommen (Leerzeile = neuer Absatz).
+    (function () {
+      if (!window.CMS || !window.createClass || !window.h) return;
+      var h = window.h;
+      var TAGS = { P: "p", BR: "br", STRONG: "strong", B: "strong", EM: "em", I: "em", U: "u", DIV: "p" };
+
+      function esc(str) {
+        return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      function isHtml(text) {
+        return /<\/?(p|br|strong|b|em|i|u|div)\b[^>]*>/i.test(text || "");
+      }
+
+      function textToHtml(text) {
+        if (!text) return "";
+        if (isHtml(text)) return text;
+        return String(text).split(/\n\s*\n/).map(function (p) { return p.trim(); })
+          .filter(Boolean)
+          .map(function (p) { return "<p>" + esc(p).replace(/\n/g, "<br>") + "</p>"; })
+          .join("");
+      }
+
+      function clean(node, topLevel) {
+        var out = "";
+        var loose = "";
+        function flush() {
+          if (loose.replace(/<br>/g, "").trim()) out += "<p>" + loose + "</p>";
+          loose = "";
+        }
+        node.childNodes.forEach(function (c) {
+          var piece = "";
+          var block = false;
+          if (c.nodeType === 3) {
+            piece = esc(c.nodeValue.replace(/ /g, " "));
+          } else if (c.nodeType === 1) {
+            var tag = TAGS[c.tagName];
+            var inner = clean(c, false);
+            if (!tag) piece = inner;
+            else if (tag === "br") piece = "<br>";
+            else if (tag === "p") { block = true; piece = "<p>" + (inner.replace(/<br>$/, "") || "<br>") + "</p>"; }
+            else piece = inner ? "<" + tag + ">" + inner + "</" + tag + ">" : "";
+          }
+          if (topLevel && block) { flush(); out += piece; }
+          else if (topLevel) loose += piece;
+          else out += block ? piece.replace(/^<p>|<\/p>$/g, "") + "<br>" : piece;
+        });
+        if (topLevel) flush();
+        return out;
+      }
+
+      function toValue(el) {
+        var html = clean(el, true).replace(/(<p><br><\/p>)+$/, "").replace(/^(<p><br><\/p>)+/, "");
+        return html.replace(/<[^>]+>/g, "").trim() ? html : "";
+      }
+
+      var BUTTONS = [
+        { cmd: "bold", label: "F", title: "Fett (Strg+B)", style: { fontWeight: 700 } },
+        { cmd: "italic", label: "K", title: "Kursiv (Strg+I)", style: { fontStyle: "italic" } },
+        { cmd: "underline", label: "U", title: "Unterstrichen (Strg+U)", style: { textDecoration: "underline" } },
+        { cmd: "removeFormat", label: "Formatierung entfernen", title: "Fett/Kursiv/Unterstrichen im markierten Text entfernen", style: {} },
+      ];
+
+      var Control = createClass({
+        componentDidMount: function () {
+          this.el.innerHTML = textToHtml(this.props.value);
+        },
+        shouldComponentUpdate: function () {
+          // Der Editor verwaltet seinen Inhalt selbst; ein Neu-Rendern durch
+          // React würde die Cursorposition zurücksetzen.
+          return false;
+        },
+        emit: function () {
+          this.props.onChange(toValue(this.el));
+        },
+        exec: function (cmd, e) {
+          e.preventDefault();
+          this.el.focus();
+          try { document.execCommand("styleWithCSS", false, false); } catch (err) {}
+          document.execCommand(cmd, false, null);
+          this.emit();
+        },
+        onFocus: function () {
+          try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (err) {}
+          if (this.props.setActiveStyle) this.props.setActiveStyle();
+        },
+        onBlur: function () {
+          if (this.props.setInactiveStyle) this.props.setInactiveStyle();
+          this.emit();
+        },
+        onPaste: function (e) {
+          // Eingefügter Text kommt ohne fremde Formatierung (z. B. aus Word
+          // oder WhatsApp), Absätze und Zeilenumbrüche bleiben erhalten.
+          var text = (e.clipboardData || window.clipboardData).getData("text/plain");
+          e.preventDefault();
+          var html = /\n/.test(text) ? textToHtml(text) : esc(text);
+          document.execCommand("insertHTML", false, html);
+          this.emit();
+        },
+        render: function () {
+          var self = this;
+          var btnStyle = {
+            border: "1px solid #dfe3e8", background: "#fff", borderRadius: "4px",
+            padding: "4px 10px", marginRight: "6px", cursor: "pointer", fontSize: "14px", minWidth: "34px",
+          };
+          return h("div", { className: this.props.classNameWrapper, style: { padding: 0 } },
+            h("div", { style: { padding: "8px", borderBottom: "1px solid #dfe3e8", background: "#f7f8fa" } },
+              BUTTONS.map(function (b) {
+                return h("button", {
+                  key: b.cmd, type: "button", title: b.title,
+                  style: Object.assign({}, btnStyle, b.style),
+                  onMouseDown: function (e) { self.exec(b.cmd, e); },
+                }, b.label);
+              })
+            ),
+            h("div", {
+              id: this.props.forID,
+              ref: function (el) { self.el = el; },
+              contentEditable: true,
+              suppressContentEditableWarning: true,
+              onInput: this.emit,
+              onFocus: this.onFocus,
+              onBlur: this.onBlur,
+              onPaste: this.onPaste,
+              style: { minHeight: "220px", padding: "12px 16px", outline: "none", lineHeight: 1.55, whiteSpace: "normal" },
+            })
+          );
+        },
+      });
+
+      var Preview = createClass({
+        render: function () {
+          return h("div", { dangerouslySetInnerHTML: { __html: textToHtml(this.props.value || "") } });
+        },
+      });
+
+      CMS.registerWidget("vereinstext", Control, Preview);
+      CMS.registerPreviewStyle("p{margin:0 0 1em} u{text-underline-offset:3px}", { raw: true });
+    })();
+  </script>
+  <script>
+    CMS.init({ config: { backend: { name: "git-gateway", branch: window.TSV_CMS_BRANCH } } });
+  </script>
   <script>
     if (window.netlifyIdentity) {
       window.netlifyIdentity.on("init", function (user) {
