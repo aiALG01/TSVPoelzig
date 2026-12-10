@@ -16,6 +16,10 @@
 
   var EXCERPT_LIMIT = 180;
 
+  // Bildposition auf der Detailseite, wählbar im Admin-Bereich.
+  // "oben" ist Standard: der Text beginnt dann unter dem Bild.
+  var IMAGE_POSITIONS = ["oben", "links", "rechts", "unten"];
+
   function formatDate(iso) {
     if (!iso) return "";
     var d = new Date(iso);
@@ -54,11 +58,56 @@
     return "neuigkeit.html?s=" + encodeURIComponent(itemSlug(item));
   }
 
-  // Erhält Absätze/Zeilenumbrüche aus dem Kurztext-Feld (so, wie im
-  // CMS eingegeben), statt sie wie in einem einzelnen <p> zu einer Zeile
+  // Der Beitragstext kommt entweder als reiner Text (ältere Beiträge,
+  // Absätze per Leerzeile) oder als einfaches HTML aus dem Text-Editor im
+  // Admin-Bereich (fett, kursiv, unterstrichen, Absätze, Zeilenumbrüche).
+  // HTML wird hier streng gefiltert: nur diese Tags, keine Attribute.
+  var ALLOWED_TAGS = { P: "p", BR: "br", STRONG: "strong", B: "strong", EM: "em", I: "em", U: "u", DIV: "p" };
+
+  function looksLikeHtml(text) {
+    return /<\/?(p|br|strong|b|em|i|u|div)\b[^>]*>/i.test(text || "");
+  }
+
+  function sanitizeNode(node) {
+    var out = "";
+    node.childNodes.forEach(function (child) {
+      if (child.nodeType === 3) {
+        out += escapeHtml(child.nodeValue);
+      } else if (child.nodeType === 1) {
+        var tag = ALLOWED_TAGS[child.tagName];
+        var inner = sanitizeNode(child);
+        if (!tag) out += inner;
+        else if (tag === "br") out += "<br>";
+        else out += "<" + tag + ">" + inner + "</" + tag + ">";
+      }
+    });
+    return out;
+  }
+
+  function sanitizeHtml(html) {
+    var doc = new DOMParser().parseFromString("<body>" + html + "</body>", "text/html");
+    return sanitizeNode(doc.body)
+      .replace(/<p>(\s|<br>)*<\/p>/g, "<p><br></p>")
+      .replace(/(<p><br><\/p>)+$/g, "");
+  }
+
+  // Reiner Text (für Kurzvorschau auf Karten): Formatierungen entfallen,
+  // Absätze werden zu Leerzeichen.
+  function plainText(text) {
+    if (!text) return "";
+    if (!looksLikeHtml(text)) return text;
+    var doc = new DOMParser().parseFromString(
+      "<body>" + text.replace(/<br\s*\/?>|<\/(p|div)>/gi, " ") + "</body>", "text/html"
+    );
+    return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  // Erhält Absätze/Zeilenumbrüche aus dem Textfeld (so, wie im CMS
+  // eingegeben), statt sie wie in einem einzelnen <p> zu einer Zeile
   // zusammenzufalten.
   function formatBodyHtml(text) {
     if (!text) return "";
+    if (looksLikeHtml(text)) return sanitizeHtml(text);
     return text
       .split(/\n\s*\n/)
       .map(function (para) { return para.trim(); })
@@ -70,6 +119,7 @@
   }
 
   function excerptHtml(excerpt, item) {
+    excerpt = plainText(excerpt);
     if (!excerpt) return "";
     if (excerpt.length <= EXCERPT_LIMIT) {
       return "<p>" + escapeHtml(excerpt) + "</p>";
@@ -106,7 +156,7 @@
     var photoslot = CATEGORY_PHOTOSLOT[cat];
     var href = detailUrl(item);
     var imageHtml = item.image
-      ? '<img src="' + escapeHtml(item.image) + '" alt="" loading="lazy">'
+      ? '<img src="' + escapeHtml(item.image) + '" alt="">'
       : '<div class="photoslot ' + photoslot + '"><span class="tag">Foto folgt</span></div>';
     return (
       '<article class="news-card">' +
@@ -176,9 +226,87 @@
       container.outerHTML = emptyStateHtml(opts.emptyText);
       return;
     }
-    container.innerHTML = opts.layout === "rows"
-      ? sorted.map(termineRowHtml).join("")
-      : sorted.map(cardHtml).join("");
+    if (opts.layout === "rows") {
+      container.innerHTML = sorted.map(termineRowHtml).join("");
+    } else {
+      renderMasonry(container, sorted);
+    }
+  }
+
+  // Kachel-Layout mit natürlicher Bildhöhe: Die erste Reihe wird von
+  // links nach rechts gefüllt (neuester Beitrag links). Ab der zweiten
+  // Reihe kommt jeder nächste Beitrag in die Spalte, die gerade am
+  // weitesten oben endet – je aktueller ein Beitrag, desto weiter oben
+  // steht er also. Sobald ein Bild geladen ist (echte Höhe bekannt), und
+  // bei Breitenänderung wird neu verteilt.
+  var MASONRY_QUERY = window.matchMedia("(max-width: 860px)");
+
+  function columnCount() {
+    return MASONRY_QUERY.matches ? 1 : 3;
+  }
+
+  function renderMasonry(container, items) {
+    var holder = document.createElement("div");
+    holder.innerHTML = items.map(cardHtml).join("");
+    var cards = Array.prototype.slice.call(holder.children);
+
+    function layout() {
+      var n = columnCount();
+      var cols = [];
+      container.innerHTML = "";
+      for (var c = 0; c < n; c++) {
+        var col = document.createElement("div");
+        col.className = "news-col";
+        container.appendChild(col);
+        cols.push(col);
+      }
+      cards.forEach(function (card, i) {
+        var target = cols[0];
+        if (i < n) {
+          target = cols[i];
+        } else {
+          for (var k = 1; k < n; k++) {
+            if (cols[k].offsetHeight < target.offsetHeight - 1) target = cols[k];
+          }
+        }
+        target.appendChild(card);
+      });
+    }
+
+    var pending = false;
+    function relayout() {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(function () { pending = false; layout(); });
+    }
+
+    layout();
+    // Kartenhöhen ändern sich, wenn Bilder oder die Schrift nachladen:
+    // dann neu verteilen.
+    if ("ResizeObserver" in window) {
+      var lastHeights = new Map();
+      var ro = new ResizeObserver(function (entries) {
+        var changed = entries.some(function (e) {
+          var h = Math.round(e.contentRect.height);
+          var before = lastHeights.get(e.target);
+          lastHeights.set(e.target, h);
+          return before !== undefined && before !== h;
+        });
+        if (changed) relayout();
+      });
+      cards.forEach(function (card) { ro.observe(card); });
+    } else {
+      cards.forEach(function (card) {
+        var img = card.querySelector(".thumb img");
+        if (img && !img.complete) {
+          img.addEventListener("load", relayout);
+          img.addEventListener("error", relayout);
+        }
+      });
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
+    }
+    if (MASONRY_QUERY.addEventListener) MASONRY_QUERY.addEventListener("change", relayout);
+    else if (MASONRY_QUERY.addListener) MASONRY_QUERY.addListener(relayout);
   }
 
   function emptyStateHtml(text) {
@@ -210,9 +338,11 @@
     document.title = (item.title || "Neuigkeit") + " – TSV 1861 Pölzig";
 
     var cat = item.category in CATEGORY_LABEL ? item.category : "verein";
+    var pos = IMAGE_POSITIONS.indexOf(item.image_position) >= 0 ? item.image_position : "oben";
     var imageHtml = item.image
-      ? '<img class="news-detail-image" src="' + escapeHtml(item.image) + '" alt="" loading="lazy">'
+      ? '<img class="news-detail-image pos-' + pos + '" src="' + escapeHtml(item.image) + '" alt="" loading="lazy">'
       : "";
+    var bodyHtml = '<div class="news-detail-body">' + formatBodyHtml(item.excerpt) + "</div>";
 
     container.innerHTML =
       '<a class="btn btn-ghost news-detail-back" href="neuigkeiten.html">← Zurück zu Neuigkeiten</a>' +
@@ -220,8 +350,7 @@
       "<h1>" + escapeHtml(item.title || "Ohne Titel") + "</h1>" +
       '<div class="news-detail-meta"><span class="news-date">' + formatDate(item.termin_datum || item.date) + "</span></div>" +
       terminMetaPillsHtml(item) +
-      imageHtml +
-      '<div class="news-detail-body">' + formatBodyHtml(item.excerpt) + "</div>";
+      (pos === "unten" ? bodyHtml + imageHtml : imageHtml + bodyHtml);
   }
 
   document.addEventListener("DOMContentLoaded", function () {

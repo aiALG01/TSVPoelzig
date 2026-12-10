@@ -140,11 +140,11 @@ main {
 }
 
 .section {
-  padding: var(--space-9) 0;
+  padding-block: var(--space-9);
 }
 
 .section-tight {
-  padding: var(--space-7) 0;
+  padding-block: var(--space-7);
 }
 
 .section-alt {
@@ -631,7 +631,7 @@ main {
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  padding: var(--space-6) 0;
+  padding-block: var(--space-6);
 }
 
 .stat {
@@ -932,20 +932,22 @@ main {
   white-space: nowrap;
 }
 
-/* Spaltenlayout statt Grid: Bilder behalten ihre natürliche Höhe (siehe
-   .news-card .thumb img), dadurch werden die Karten unterschiedlich hoch.
-   Mit column-count fließt jede Spalte unabhängig, sodass die Kacheln
-   trotzdem sauber mit immer gleichem Abstand untereinander stehen, statt
-   sich an eine gemeinsame Grid-Zeilenhöhe zu binden. */
+/* Kachel-Layout mit natürlicher Bildhöhe. js/neuigkeiten.js verteilt die
+   Beiträge reihum auf Spalten (.news-col), sodass die erste Reihe immer
+   bündig beginnt und darunter jede Spalte unabhängig mit gleichem Abstand
+   weiterläuft. */
 .news-grid {
-  column-count: 3;
-  column-gap: var(--space-5);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
 }
 
-@media (max-width: 860px) {
-  .news-grid {
-    column-count: 1;
-  }
+.news-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
 }
 
 .news-card {
@@ -955,8 +957,6 @@ main {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  break-inside: avoid;
-  margin-bottom: var(--space-5);
   transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
 }
 
@@ -1090,24 +1090,46 @@ main {
   margin-bottom: var(--space-5);
 }
 
-/* Klassisches Bild-Umfluss-Layout: das Bild schwimmt links, der Text
-   beginnt direkt daneben und nutzt dort die volle verfügbare Breite neben
-   dem (ggf. hochformatigen) Bild. Sobald der Textfluss das untere Ende
-   des Bildes erreicht, geht er automatisch über die volle Breite weiter –
-   ganz ohne JS-Erkennung des Seitenverhältnisses, allein durch den
-   normalen CSS-Textfluss um ein float-Element. max-width als Anteil der
-   Breite verhindert, dass ein breites/querformatiges Bild zu dominant
-   wirkt; die Höhe ist zusätzlich gedeckelt, damit das Bild direkt beim
-   Öffnen der Seite immer vollständig sichtbar ist, ohne Scrollen. */
+/* Bildposition ist pro Beitrag im Admin-Bereich wählbar:
+   oben (Standard, Text beginnt unter dem Bild), links / rechts (Text
+   fließt neben dem Bild) oder unten (Bild nach dem Text). Die Höhe ist
+   gedeckelt, damit ein Hochformat-Bild nicht die ganze Seite füllt. */
 .news-detail-image {
   display: block;
-  float: left;
-  margin: 0 var(--space-6) var(--space-5) 0;
   width: auto;
-  max-width: 45%;
+  max-width: 100%;
   height: auto;
-  max-height: max(200px, min(420px, calc(100vh - 380px)));
+  max-height: max(240px, min(520px, calc(100vh - 320px)));
   border-radius: var(--radius-card);
+}
+
+.news-detail-image.pos-oben {
+  margin: 0 0 var(--space-6);
+}
+
+.news-detail-image.pos-unten {
+  margin: var(--space-6) 0 0;
+}
+
+.news-detail-image.pos-links {
+  float: left;
+  max-width: 45%;
+  margin: 0 var(--space-6) var(--space-5) 0;
+}
+
+.news-detail-image.pos-rechts {
+  float: right;
+  max-width: 45%;
+  margin: 0 0 var(--space-5) var(--space-6);
+}
+
+.news-detail-body {
+  max-width: 72ch;
+}
+
+.news-detail-image.pos-links + .news-detail-body,
+.news-detail-image.pos-rechts + .news-detail-body {
+  max-width: none;
 }
 
 .news-detail-body p {
@@ -1118,8 +1140,18 @@ main {
   margin-bottom: 0;
 }
 
+.news-detail-body strong {
+  font-weight: 700;
+}
+
+.news-detail-body u {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
 @media (max-width: 640px) {
-  .news-detail-image {
+  .news-detail-image.pos-links,
+  .news-detail-image.pos-rechts {
     float: none;
     max-width: 100%;
     margin: 0 0 var(--space-5);
@@ -1977,7 +2009,7 @@ a.sponsor-card:hover {
    13. Seitenkopf (Unterseiten)
 --------------------------------------------------------------- */
 .pagehead {
-  padding: var(--space-7) 0 var(--space-6);
+  padding-block: var(--space-7) var(--space-6);
   border-bottom: 1px solid var(--color-paper-line);
 }
 
