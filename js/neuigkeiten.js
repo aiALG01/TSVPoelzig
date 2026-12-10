@@ -156,8 +156,7 @@
     var photoslot = CATEGORY_PHOTOSLOT[cat];
     var href = detailUrl(item);
     var imageHtml = item.image
-      ? '<span class="thumb-bg" style="background-image:url(&quot;' + escapeHtml(encodeURI(item.image)) + '&quot;)"></span>' +
-        '<img src="' + escapeHtml(item.image) + '" alt="" loading="lazy">'
+      ? '<img src="' + escapeHtml(item.image) + '" alt="" loading="lazy">'
       : '<div class="photoslot ' + photoslot + '"><span class="tag">Foto folgt</span></div>';
     return (
       '<article class="news-card">' +
@@ -227,9 +226,39 @@
       container.outerHTML = emptyStateHtml(opts.emptyText);
       return;
     }
-    container.innerHTML = opts.layout === "rows"
-      ? sorted.map(termineRowHtml).join("")
-      : sorted.map(cardHtml).join("");
+    if (opts.layout === "rows") {
+      container.innerHTML = sorted.map(termineRowHtml).join("");
+    } else {
+      renderMasonry(container, sorted);
+    }
+  }
+
+  // Kachel-Layout mit natürlicher Bildhöhe: Die Beiträge werden reihum auf
+  // eigene Spalten verteilt (1. Beitrag links, 2. Mitte, 3. rechts, 4.
+  // wieder links …). Dadurch beginnt die erste Reihe immer bündig auf
+  // gleicher Höhe, darunter schließt jeder Beitrag mit gleichem Abstand
+  // direkt an seinen Vorgänger in der Spalte an. Bei Breitenänderung wird
+  // die Spaltenzahl neu berechnet.
+  var MASONRY_QUERY = window.matchMedia("(max-width: 860px)");
+
+  function columnCount() {
+    return MASONRY_QUERY.matches ? 1 : 3;
+  }
+
+  function renderMasonry(container, items) {
+    function layout() {
+      var n = columnCount();
+      var cols = [];
+      for (var c = 0; c < n; c++) cols.push("");
+      items.forEach(function (item, i) { cols[i % n] += cardHtml(item); });
+      container.innerHTML = cols.map(function (html) {
+        return '<div class="news-col">' + html + "</div>";
+      }).join("");
+    }
+    layout();
+    var onChange = function () { layout(); };
+    if (MASONRY_QUERY.addEventListener) MASONRY_QUERY.addEventListener("change", onChange);
+    else if (MASONRY_QUERY.addListener) MASONRY_QUERY.addListener(onChange);
   }
 
   function emptyStateHtml(text) {
