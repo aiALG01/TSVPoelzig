@@ -1811,6 +1811,114 @@ a.sponsor-card:hover {
 }
 
 /* ---------------------------------------------------------------
+   12b. Dokumente (Satzung, Anträge)
+--------------------------------------------------------------- */
+.doc-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.doc-download-end {
+  margin-top: var(--space-8);
+}
+
+.doc-meta {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.doc-note {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  margin-top: var(--space-3);
+}
+
+.satzung-toc {
+  margin: var(--space-6) 0 var(--space-7);
+  padding: var(--space-5);
+  border: 1px solid var(--color-paper-line);
+  border-radius: var(--radius-card);
+  background: #fafafa;
+}
+
+.satzung-toc ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  columns: 2;
+  column-gap: var(--space-6);
+}
+
+.satzung-toc li {
+  margin-bottom: var(--space-2);
+  break-inside: avoid;
+}
+
+@media (max-width: 640px) {
+  .satzung-toc ol {
+    columns: 1;
+  }
+}
+
+.satzung h2 {
+  font-size: var(--text-xl);
+  scroll-margin-top: calc(var(--nav-height) + var(--space-4));
+}
+
+.satzung ol,
+.satzung ul {
+  padding-left: 1.4em;
+}
+
+.satzung li > ul {
+  margin-top: var(--space-2);
+}
+
+.doc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+@media (max-width: 900px) {
+  .doc-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.doc-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-card h2 {
+  font-size: var(--text-xl);
+  margin-bottom: var(--space-2);
+}
+
+.doc-card > p:not(.eyebrow) {
+  color: var(--color-muted);
+  margin: 0 0 var(--space-5);
+}
+
+.doc-actions {
+  margin-top: auto;
+  display: flex;
+  gap: var(--space-3);
+}
+
+.doc-steps {
+  padding-left: 1.3em;
+  margin-bottom: var(--space-5);
+}
+
+.doc-steps li {
+  margin-bottom: var(--space-3);
+}
+
+/* ---------------------------------------------------------------
    13a. Timeline (Vereinsgeschichte), als Schiene mit Punkten
 --------------------------------------------------------------- */
 .timeline {
